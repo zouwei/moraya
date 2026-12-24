@@ -132,7 +132,12 @@ function loadLocalOverrideKeys(root) {
   const text = readFileSync(path, 'utf8')
   // These are the maps consulted by the app's `t` wrapper. Keep extraction
   // within each top-level object so unrelated quoted strings do not count.
-  const mapNames = ['LOCAL_OVERRIDES', 'IMAGE_GEN_ERROR_MESSAGES', 'IMAGE_GEN_UPLOAD_MESSAGES']
+  const mapNames = [
+    'LOCAL_OVERRIDES',
+    'IMAGE_GEN_ERROR_MESSAGES',
+    'IMAGE_GEN_UPLOAD_MESSAGES',
+    'FILE_MESSAGES',
+  ]
   const keyRe = /(['"])([\w-]+(?:\.[\w-]+)+)\1\s*:/g
   for (const name of mapNames) {
     const block = text.match(new RegExp(`^const ${name}\\b[\\s\\S]*?^\\}`, 'm'))
@@ -174,13 +179,13 @@ for (const k of defined) {
 console.log('')
 console.log('───────────── COVERAGE ─────────────')
 console.log(`Referenced keys (in source):   ${referenced.size}`)
-console.log(`Defined keys (in en.json):     ${defined.size}`)
+console.log(`Defined keys (core + local):   ${defined.size}`)
 console.log(`Undefined-but-referenced:      ${undef.length}`)
 console.log(`Defined-but-unreferenced:      ${unref.length}`)
 
 if (undef.length > 0) {
   console.log('')
-  console.log('❌ FAIL — these keys are used in source but missing from en.json:')
+  console.log('❌ FAIL — these keys are used in source but missing from core and local translations:')
   for (const k of undef.slice(0, 50)) {
     const sites = referenced.get(k)
     const example = sites.values().next().value
