@@ -61,6 +61,8 @@
   import { captureAnchor, locateAnchor } from '$lib/editor/reading-anchor';
   import { lineOffsetAt } from '$lib/editor/line-metrics';
   import { preloadEnhancementPlugins } from '$lib/editor/setup';
+  import { confirmDirtyTabs, reportOpenFailure, saveWithRecovery } from '$lib/services/file-feedback';
+  import { SvelteMap } from 'svelte/reactivity';
   import { openFile, saveFile, saveFileAs, loadFile, getFileNameFromPath, readImageAsBlobUrl, migrateTempImages, isImageFile } from '$lib/services/file-service';
   import { isTypstFile } from '@moraya/core/typst';
   import { schema } from '$lib/editor/schema';
@@ -645,6 +647,24 @@ ${tr('welcome.tip')}
   }
 
   async function handleSave(asNew = false, opts?: { auto?: boolean }): Promise<boolean> {
+    const id = tabsStore.getState().activeTabId;
+    try {
+      const saved = await saveWithRecovery(
+        (saveAs) => tabsStore.getState().activeTabId === id ? writeDocument(saveAs, opts) : Promise.resolve(false),
+        asNew,
+        opts?.auto ? reason => autoSaveErrors.set(id, reason) : undefined,
+      );
+      if (saved) autoSaveErrors.delete(id);
+      return saved;
+    } catch {
+      // Even a failed native recovery dialog must prevent closing.
+      showToast($t('file_error.save'), 'error');
+      return false;
+    }
+  }
+
+  const autoSaveErrors = new SvelteMap<string, string>();
+  async function writeDocument(asNew: boolean, opts?: { auto?: boolean }): Promise<boolean> {
     // v1.23.0: read-only version-preview tab — never save or snapshot.
     const activeTab = tabsStore.getState().tabs.find(t => t.id === tabsStore.getState().activeTabId);
     if (activeTab?.readOnly) return false;
@@ -668,17 +688,14 @@ ${tr('welcome.tip')}
       const newFilePath = state.currentFilePath;
 
       if (newFilePath) {
-        // Fetch mtime after save for external change detection
-        invoke('get_files_mtime', { paths: [newFilePath] }).then((result: unknown) => {
-          const mtimes = result as [string, number][];
-          if (mtimes.length > 0) {
-            tabsStore.updateActiveFile(newFilePath, getFileNameFromPath(newFilePath), mtimes[0][1]);
-          } else {
-            tabsStore.updateActiveFile(newFilePath, getFileNameFromPath(newFilePath));
+        // A close sequence may activate the next dirty tab before mtime arrives.
+        const id = tabsStore.getState().activeTabId;
+        tabsStore.updateActiveFile(newFilePath, getFileNameFromPath(newFilePath));
+        invoke<[string, number][]>('get_files_mtime', { paths: [newFilePath] }).then(([entry]) => {
+          if (entry && tabsStore.getState().tabs.some(tab => tab.id === id && tab.filePath === newFilePath)) {
+            tabsStore.updateTabMtime(id, entry[1]);
           }
-        }).catch(() => {
-          tabsStore.updateActiveFile(newFilePath, getFileNameFromPath(newFilePath));
-        });
+        }).catch(() => {});
       }
 
       if (!asNew && newFilePath && getFileNameFromPath(newFilePath) === 'MORAYA.md') {
@@ -1997,8 +2014,7 @@ ${tr('welcome.tip')}
 
     if (currentFilePath) {
       // Existing file with unsaved changes — silent save (consistent with autoSave)
-      await handleSave();
-      return true;
+      return handleSave();
     }
 
     // New unsaved document with content — ask user via native dialog
@@ -2031,7 +2047,10 @@ ${tr('welcome.tip')}
     const mySerial = ++fileSelectSerial;
     // Sync current tab state BEFORE openFile() modifies editorStore
     tabsStore.syncFromEditor();
-    const fileContent = await openFile();
+    const fileContent = await openFile().catch(error => {
+      if (mySerial === fileSelectSerial) void reportOpenFailure(error);
+      return null;
+    });
     if (mySerial !== fileSelectSerial) return; // Superseded while picker was open
     if (fileContent !== null) {
       // openFile() already called editorStore.setCurrentFile(path)
@@ -2404,26 +2423,12 @@ ${tr('welcome.tip')}
     tabsStore.syncFromEditor();
     const dirty = tabsStore.getState().tabs.filter((t) => t.isDirty);
 
-    for (const tab of dirty) {
+    return confirmDirtyTabs(dirty, async tab => {
       if (tabsStore.getState().activeTabId !== tab.id) {
         tabsStore.switchTab(tab.id);
         await tick();
       }
-      const shouldSave = await ask(
-        $t('tabs.unsaved_msg', { fileName: tab.fileName }),
-        {
-          title: $t('tabs.unsaved_title'),
-          kind: 'warning',
-          okLabel: $t('tabs.save'),
-          cancelLabel: $t('tabs.discard'),
-        },
-      );
-      if (shouldSave) {
-        const saved = await handleSave();
-        if (!saved) return false; // Save As cancelled → abort the close
-      }
-    }
-    return true;
+    }, () => handleSave());
   }
 
   /** Cmd/Ctrl+W — close the ACTIVE tab, taking the same path as its × button
@@ -2460,6 +2465,11 @@ ${tr('welcome.tip')}
       );
       trace('prompt answered', { save: shouldSave });
       if (shouldSave) {
+        if (tabsStore.getState().activeTabId !== tab.id) {
+          tabsStore.switchTab(tab.id);
+          await tick();
+        }
+        if (tabsStore.getState().activeTabId !== tab.id) return;
         const saved = await handleSave();
         trace('save returned', { saved });
         if (!saved) return; // User cancelled SaveAs → don't close
@@ -2483,6 +2493,7 @@ ${tr('welcome.tip')}
       return;
     }
 
+    autoSaveErrors.delete(tab.id);
     tabsStore.closeTab(tab.id);
     trace('closed', { remaining: tabsStore.getState().tabs.length });
   }
@@ -2707,7 +2718,11 @@ ${tr('welcome.tip')}
     // Sync current tab state BEFORE the new file is loaded so the previous
     // tab's editor state (cursor, scroll, dirty) is captured intact.
     tabsStore.syncFromEditor();
-    const fileContent = await loadFile(path);
+    const fileContent = await loadFile(path).catch(error => {
+      if (mySerial === fileSelectSerial) void reportOpenFailure(error);
+      return null;
+    });
+    if (fileContent === null) return;
     if (mySerial !== fileSelectSerial) return; // Superseded while IPC was in-flight
     // Fetch mtime for external change detection
     let mtime: number | null = null;
@@ -3446,25 +3461,20 @@ ${tr('welcome.tip')}
     // dropped silently. Tauri delivers all of them as close-requested.
     let closeUnlisten: (() => void) | undefined;
     if (isTauri) {
+      let checkingClose = false;
       getCurrentWindow()
         .onCloseRequested(async (event) => {
-          // Tauri awaits this handler, then closes the window itself unless
-          // preventDefault() was called. We do NOT rely on that implicit close:
-          // if anything in here throws after the user has already decided, the
-          // library's `if (!prevented) destroy()` never runs and the app becomes
-          // impossible to quit — which is exactly what "discard" did. Take the
-          // decision, then close explicitly.
-          let proceed = true;
-          try {
-            proceed = await resolveUnsavedBeforeClose();
-          } catch (e) {
-            // The guard failed, not the user. Closing is what was asked for and
-            // an unquittable window is the worse failure; the tab is still on
-            // disk-or-not exactly as before, and the error is logged.
-            console.warn('[Close] unsaved-changes guard failed:', e);
-          }
           event.preventDefault();
-          if (!proceed) return;
+          if (checkingClose) return;
+          checkingClose = true;
+          try {
+            if (!await resolveUnsavedBeforeClose()) return;
+          } catch {
+            showToast($t('file_error.save'), 'error');
+            return;
+          } finally {
+            checkingClose = false;
+          }
 
           // Close, then make sure it actually happened. destroy() is the right
           // primitive (close() would re-enter this very handler), but if it does
@@ -3589,7 +3599,7 @@ ${tr('welcome.tip')}
         if (paths.length === 0) return;
 
         const [loadedFiles, mtimeResult] = await Promise.all([
-          Promise.all(paths.map(async (filePath) => ({
+          Promise.allSettled(paths.map(async (filePath) => ({
             filePath,
             fileContent: await loadFile(filePath),
             fileName: getFileNameFromPath(filePath),
@@ -3598,7 +3608,9 @@ ${tr('welcome.tip')}
         ]);
 
         const mtimeByPath = new Map((mtimeResult as [string, number][]).map(([p, m]) => [p, m]));
-        openedFilesData = loadedFiles.map(file => ({
+        const failed = loadedFiles.find(result => result.status === 'rejected');
+        if (failed?.status === 'rejected') void reportOpenFailure(failed.reason);
+        openedFilesData = loadedFiles.flatMap(result => result.status === 'fulfilled' ? [result.value] : []).map(file => ({
           ...file,
           mtime: mtimeByPath.get(file.filePath) ?? null,
         }));
@@ -3613,7 +3625,7 @@ ${tr('welcome.tip')}
         // queued; size is taken from the active (last) file since that's
         // what becomes visible.
         const active = openedFilesData[openedFilesData.length - 1];
-        editorLoadingStore.startIfLarge(active.fileContent.length);
+        if (active) editorLoadingStore.startIfLarge(active.fileContent.length);
       }).catch(() => {});
 
       Promise.all([initSettingsStore(), initAIStore(), initMCPStore(), filesStore.loadPersistedPrefs(), openedFilePromise])
@@ -4152,7 +4164,11 @@ ${tr('welcome.tip')}
         const mySerial = ++fileSelectSerial;
         // Sync current tab so its editor state is captured before switching.
         tabsStore.syncFromEditor();
-        const fileContent = await loadFile(filePath);
+        const fileContent = await loadFile(filePath).catch(error => {
+          if (mySerial === fileSelectSerial) void reportOpenFailure(error);
+          return null;
+        });
+        if (fileContent === null) return;
         if (mySerial !== fileSelectSerial) return;
         const fileName = getFileNameFromPath(filePath);
         let mtime: number | null = null;
@@ -4164,6 +4180,7 @@ ${tr('welcome.tip')}
         // skipSync=true: we already synced above
         tabsStore.openFileTab(filePath, fileName, fileContent, mtime, true);
         resetWorkflowState();
+        adjustSidebarForFile(filePath);
       }
 
       // Listen for file open events from OS file association (while app is running)
@@ -4171,7 +4188,6 @@ ${tr('welcome.tip')}
         const filePath = event.payload;
         if (filePath) {
           await openFileByPath(filePath);
-          adjustSidebarForFile(filePath);
         }
       }).then(unlisten => { openFileUnlisten = unlisten; });
 
@@ -4372,6 +4388,12 @@ ${tr('welcome.tip')}
     {/if}
 
     <main class="editor-area">
+      {#if autoSaveErrors.has(activeTabId)}
+        <div class="autosave-error" role="alert">
+          {$t('file_error.auto')}: {$t(autoSaveErrors.get(activeTabId)!)}
+          <button onclick={() => handleSave(true)}>{$t('file_error.retry')}</button>
+        </div>
+      {/if}
       {#if activeImageTab}
         <!-- Image tab preview (read-only) -->
         <div class="image-preview-container">
@@ -4739,6 +4761,13 @@ ${tr('welcome.tip')}
 <Toast messages={toastMessages} />
 
 <style>
+  .autosave-error {
+    padding: 6px 12px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+  }
+  .autosave-error button { color: inherit; text-decoration: underline; cursor: pointer; }
   .app-container {
     display: flex;
     flex-direction: column;

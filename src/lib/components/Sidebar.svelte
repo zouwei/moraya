@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reportOpenFailure } from '$lib/services/file-feedback';
   import { onDestroy } from 'svelte';
   import { get } from 'svelte/store';
   import { filesStore, type FileEntry, type FilePreview, type KnowledgeBase } from '../stores/files-store';
@@ -163,7 +164,7 @@
     showKBDropdown = false;
     const result = await filesStore.setActiveKnowledgeBase(id);
     if (!result.success) {
-      await message(result.error || 'Failed to open knowledge base', { title: 'Error', kind: 'error' });
+      await reportOpenFailure(result.error);
     }
   }
 
@@ -193,13 +194,14 @@
       directory: true,
       multiple: false,
       title: $t('sidebar.open_folder'),
-    });
+    }).catch(reportOpenFailure);
 
     if (selected && typeof selected === 'string') {
       const tree = await invoke<FileEntry[]>('read_dir_recursive', {
         path: selected,
         depth: 3,
-      });
+      }).catch(reportOpenFailure);
+      if (!tree) return;
       filesStore.setOpenFolder(selected, tree);
       // Expand root level
       expandedDirs = new Set([selected]);

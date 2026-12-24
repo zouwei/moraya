@@ -148,6 +148,129 @@ const IMAGE_GEN_UPLOAD_MESSAGES: Record<SupportedLocale, Record<string, string>>
   'ru': { 'image_gen.upload_to_host_after_generation': 'Загрузить на хостинг после генерации', 'image_gen.uploading_to_host': 'Загрузка на хостинг…', 'image_gen.image_host_upload_failed': 'Не удалось загрузить изображение', 'image_gen.generated_image_fetch_failed': 'Не удалось скачать созданное изображение', 'image_gen.configure_image_host': 'Настроить хостинг' },
 }
 
+const FILE_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
+  'en': {
+    'file_error.open': 'Could not open file or folder',
+    'file_error.save': 'Changes not saved',
+    'file_error.retry': 'Choose another location',
+    'file_error.auto': 'Auto-save failed',
+    'file_error.location': 'Moraya cannot access this location. Choose a folder in your home directory or on a permitted drive.',
+    'file_error.permission': 'Check your system permissions for this location.',
+    'file_error.missing': 'File or folder not found.',
+    'file_error.other': 'Check the location and available disk space, then try again.',
+  },
+  'zh-CN': {
+    'file_error.open': '无法打开文件或文件夹',
+    'file_error.save': '更改未保存',
+    'file_error.retry': '重新选择位置',
+    'file_error.auto': '自动保存失败',
+    'file_error.location': '此位置超出 Moraya 的访问范围。请选择用户主目录或允许访问的磁盘中的文件夹。',
+    'file_error.permission': '请检查系统对此位置的访问权限。',
+    'file_error.missing': '找不到文件或文件夹。',
+    'file_error.other': '请检查文件位置和可用磁盘空间后重试。',
+  },
+  'zh-Hant': {
+    'file_error.open': '無法開啟檔案或資料夾',
+    'file_error.save': '變更尚未儲存',
+    'file_error.retry': '重新選擇位置',
+    'file_error.auto': '自動儲存失敗',
+    'file_error.location': '此位置超出 Moraya 的存取範圍。請選擇使用者主目錄或允許存取的磁碟中的資料夾。',
+    'file_error.permission': '請檢查系統對此位置的存取權限。',
+    'file_error.missing': '找不到檔案或資料夾。',
+    'file_error.other': '請檢查檔案位置和可用磁碟空間後重試。',
+  },
+  'es': {
+    'file_error.open': 'No se pudo abrir el archivo o la carpeta',
+    'file_error.save': 'No se guardaron los cambios',
+    'file_error.retry': 'Elegir otra ubicación',
+    'file_error.auto': 'Error al guardar automáticamente',
+    'file_error.location': 'Moraya no permite acceder a esta ubicación. Elige una carpeta de tu perfil de usuario o de una unidad permitida.',
+    'file_error.permission': 'Comprueba los permisos del sistema para esta ubicación.',
+    'file_error.missing': 'No se encontró el archivo o la carpeta.',
+    'file_error.other': 'Comprueba la ubicación y el espacio disponible en el disco e inténtalo de nuevo.',
+  },
+  'fr': {
+    'file_error.open': 'Impossible d’ouvrir le fichier ou le dossier',
+    'file_error.save': 'Modifications non enregistrées',
+    'file_error.retry': 'Choisir un autre emplacement',
+    'file_error.auto': 'Échec de l’enregistrement automatique',
+    'file_error.location': 'Moraya n’autorise pas cet emplacement. Choisissez un dossier dans votre répertoire personnel ou sur un disque autorisé.',
+    'file_error.permission': 'Vérifiez les autorisations système pour cet emplacement.',
+    'file_error.missing': 'Fichier ou dossier introuvable.',
+    'file_error.other': 'Vérifiez l’emplacement et l’espace disque disponible, puis réessayez.',
+  },
+  'de': {
+    'file_error.open': 'Datei oder Ordner konnte nicht geöffnet werden',
+    'file_error.save': 'Änderungen nicht gespeichert',
+    'file_error.retry': 'Anderen Speicherort wählen',
+    'file_error.auto': 'Automatisches Speichern fehlgeschlagen',
+    'file_error.location': 'Moraya erlaubt keinen Zugriff auf diesen Ort. Wählen Sie einen Ordner in Ihrem Benutzerverzeichnis oder auf einem zulässigen Laufwerk.',
+    'file_error.permission': 'Prüfen Sie die Systemberechtigungen für diesen Ort.',
+    'file_error.missing': 'Datei oder Ordner nicht gefunden.',
+    'file_error.other': 'Prüfen Sie den Speicherort und den freien Speicherplatz und versuchen Sie es erneut.',
+  },
+  'pt': {
+    'file_error.open': 'Não foi possível abrir o arquivo ou a pasta',
+    'file_error.save': 'Alterações não salvas',
+    'file_error.retry': 'Escolher outro local',
+    'file_error.auto': 'Falha ao salvar automaticamente',
+    'file_error.location': 'O Moraya não permite acesso a este local. Escolha uma pasta no seu diretório pessoal ou em uma unidade permitida.',
+    'file_error.permission': 'Verifique as permissões do sistema para este local.',
+    'file_error.missing': 'Arquivo ou pasta não encontrado.',
+    'file_error.other': 'Verifique o local e o espaço disponível em disco e tente novamente.',
+  },
+  'ja': {
+    'file_error.open': 'ファイルまたはフォルダーを開けません',
+    'file_error.save': '変更は保存されていません',
+    'file_error.retry': '別の場所を選択',
+    'file_error.auto': '自動保存に失敗しました',
+    'file_error.location': 'Moraya ではこの場所にアクセスできません。ホームディレクトリまたは許可されたドライブ内のフォルダーを選択してください。',
+    'file_error.permission': 'この場所へのアクセス権を確認してください。',
+    'file_error.missing': 'ファイルまたはフォルダーが見つかりません。',
+    'file_error.other': '場所とディスクの空き容量を確認し、もう一度お試しください。',
+  },
+  'ko': {
+    'file_error.open': '파일 또는 폴더를 열 수 없습니다',
+    'file_error.save': '변경 사항이 저장되지 않았습니다',
+    'file_error.retry': '다른 위치 선택',
+    'file_error.auto': '자동 저장 실패',
+    'file_error.location': 'Moraya에서 허용하지 않는 위치입니다. 홈 디렉터리 또는 허용된 드라이브의 폴더를 선택하세요.',
+    'file_error.permission': '이 위치에 대한 시스템 권한을 확인하세요.',
+    'file_error.missing': '파일 또는 폴더를 찾을 수 없습니다.',
+    'file_error.other': '위치와 디스크 여유 공간을 확인한 후 다시 시도하세요.',
+  },
+  'ru': {
+    'file_error.open': 'Не удалось открыть файл или папку',
+    'file_error.save': 'Изменения не сохранены',
+    'file_error.retry': 'Выбрать другое место',
+    'file_error.auto': 'Ошибка автосохранения',
+    'file_error.location': 'Moraya не разрешает доступ к этому расположению. Выберите папку в домашнем каталоге или на разрешённом диске.',
+    'file_error.permission': 'Проверьте системные права доступа к этому расположению.',
+    'file_error.missing': 'Файл или папка не найдены.',
+    'file_error.other': 'Проверьте расположение и свободное место на диске и повторите попытку.',
+  },
+  'ar': {
+    'file_error.open': 'تعذر فتح الملف أو المجلد',
+    'file_error.save': 'لم يتم حفظ التغييرات',
+    'file_error.retry': 'اختيار موقع آخر',
+    'file_error.auto': 'فشل الحفظ التلقائي',
+    'file_error.location': 'لا يسمح Moraya بالوصول إلى هذا الموقع. اختر مجلدًا في مجلدك الشخصي أو على محرك أقراص مسموح به.',
+    'file_error.permission': 'تحقق من أذونات النظام لهذا الموقع.',
+    'file_error.missing': 'لم يتم العثور على الملف أو المجلد.',
+    'file_error.other': 'تحقق من الموقع والمساحة المتاحة على القرص ثم أعد المحاولة.',
+  },
+  'hi': {
+    'file_error.open': 'फ़ाइल या फ़ोल्डर नहीं खुल सका',
+    'file_error.save': 'बदलाव सहेजे नहीं गए',
+    'file_error.retry': 'दूसरा स्थान चुनें',
+    'file_error.auto': 'अपने आप सहेजना विफल रहा',
+    'file_error.location': 'Moraya इस स्थान तक पहुँच की अनुमति नहीं देता। अपनी होम डायरेक्टरी या किसी अनुमत ड्राइव में फ़ोल्डर चुनें।',
+    'file_error.permission': 'इस स्थान के लिए सिस्टम की अनुमतियाँ जाँचें।',
+    'file_error.missing': 'फ़ाइल या फ़ोल्डर नहीं मिला।',
+    'file_error.other': 'स्थान और डिस्क पर उपलब्ध जगह जाँचकर फिर से कोशिश करें।',
+  },
+}
+
 // Bumped after every core `setLocale` resolves. Core only notifies `locale`
 // subscribers when the locale *value* changes, and its store already starts at
 // 'en' — so an English user's initial `setLocale('en')` loads the bundle
@@ -164,7 +287,8 @@ const messagesRevision = writable(0)
 export const t = derived([coreLocale, messagesRevision], ([$loc]) => {
   return (...args: Parameters<typeof coreT>): string => {
     const [key, params] = args
-    const override = IMAGE_GEN_UPLOAD_MESSAGES[$loc]?.[key]
+    const override = FILE_MESSAGES[$loc]?.[key]
+      ?? IMAGE_GEN_UPLOAD_MESSAGES[$loc]?.[key]
       ?? IMAGE_GEN_ERROR_MESSAGES[$loc]?.[key]
       ?? LOCAL_OVERRIDES[$loc]?.[key]
       ?? LOCAL_OVERRIDES['en']?.[key]

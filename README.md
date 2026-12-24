@@ -204,6 +204,16 @@ Download the latest release from [GitHub Releases](https://github.com/zouwei/mor
 
 ## Getting Started
 
+### Where desktop documents can be opened and saved
+
+Moraya can access your home folder and the following additional locations, subject to operating system permissions:
+
+- Windows: drives other than `C:`. On `C:`, use a folder under `%USERPROFILE%`, such as `%USERPROFILE%\Documents`, instead of `C:\Development`.
+- macOS: volumes mounted under `/Volumes/`.
+- Linux: mounts under `/media/` or `/mnt/`.
+
+Choosing a path in the system picker does not grant additional access. If saving fails, choose another location or cancel to keep editing. An auto-save warning stays visible until you save successfully. Before closing, choose **Save** to retry; **Discard** abandons your changes.
+
 ### Prerequisites
 
 - [Rust](https://www.rust-lang.org/tools/install) (stable)

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reportOpenFailure } from '$lib/services/file-feedback';
   import { onDestroy, onMount } from 'svelte';
   import { filesStore, type KnowledgeBase } from '../stores/files-store';
   import { settingsStore } from '$lib/stores/settings-store';
@@ -179,6 +180,7 @@
                     onclick={async () => {
                       const result = await filesStore.setActiveKnowledgeBase(kb.id);
                       if (result.success) { onClose(); }
+                      else await reportOpenFailure(result.error);
                     }}
                     onkeydown={(e) => { if (e.key === 'Enter') e.currentTarget.click(); }}
                   >{kb.name}</span>

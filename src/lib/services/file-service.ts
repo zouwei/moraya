@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog, save as saveDialog } from '$lib/utils/native-dialog';
+import { reportOpenFailure } from './file-feedback';
 import { readFile } from '@tauri-apps/plugin-fs';
 import { editorStore } from '../stores/editor-store';
 import { filesStore, type FileEntry } from '../stores/files-store';
@@ -122,13 +123,14 @@ export async function openFolder(): Promise<void> {
     directory: true,
     multiple: false,
     title: 'Open Folder',
-  });
+  }).catch(reportOpenFailure);
 
   if (selected && typeof selected === 'string') {
     const tree = await invoke<FileEntry[]>('read_dir_recursive', {
       path: selected,
       depth: 3,
-    });
+    }).catch(reportOpenFailure);
+    if (!tree) return;
     filesStore.setOpenFolder(selected, tree);
   }
 }
