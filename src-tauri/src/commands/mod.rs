@@ -1,6 +1,7 @@
 pub mod ai_proxy;
 pub mod claude_transcripts;
 pub mod dmg_cleanup;
+pub mod document_access;
 pub mod file;
 pub mod util;
 pub mod git;

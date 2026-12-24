@@ -5,7 +5,9 @@
   import { filesStore, type FileEntry, type FilePreview, type KnowledgeBase } from '../stores/files-store';
   import { settingsStore } from '../stores/settings-store';
   import { invoke } from '@tauri-apps/api/core';
-  import { open, ask, message } from '$lib/utils/native-dialog';
+  import { openFolder as selectFolder } from '$lib/services/file-service';
+  import { documentPreviews, isSessionFolder } from '$lib/services/document-access';
+  import { ask, message } from '$lib/utils/native-dialog';
   import { revealItemInDir } from '@tauri-apps/plugin-opener';
   import { t } from '$lib/i18n';
   import { documentExtension } from '@moraya/core/typst';
@@ -190,41 +192,16 @@
   }
 
   async function openFolder() {
-    const selected = await open({
-      directory: true,
-      multiple: false,
-      title: $t('sidebar.open_folder'),
-    }).catch(reportOpenFailure);
-
-    if (selected && typeof selected === 'string') {
-      const tree = await invoke<FileEntry[]>('read_dir_recursive', {
-        path: selected,
-        depth: 3,
-      }).catch(reportOpenFailure);
-      if (!tree) return;
-      filesStore.setOpenFolder(selected, tree);
-      // Expand root level
-      expandedDirs = new Set([selected]);
-      // Remember the opened folder
-      const settings = settingsStore.getState();
-      if (settings.rememberLastFolder) {
-        settingsStore.update({ lastOpenedFolder: selected });
-      }
-      // Start watching for changes
-      startWatching(selected);
-      // Load file previews for list mode
-      loadFilePreviews(tree);
-
-      // If user has KBs and this folder isn't one, show hint
-      const existingKB = filesStore.findKnowledgeBaseByPath(selected);
-      if (existingKB) {
-        // Auto-select existing KB
-        filesStore.setActiveKnowledgeBase(existingKB.id);
-        showSaveAsKBHint = false;
-      } else if (knowledgeBases.length > 0) {
-        showSaveAsKBHint = true;
-      }
-    }
+    showKBDropdown = false;
+    const selected = await selectFolder();
+    if (!selected) return;
+    expandedDirs = new Set([selected]);
+    showSaveAsKBHint = false;
+    if (isSessionFolder(selected)) return;
+    if (settingsStore.getState().rememberLastFolder) settingsStore.update({ lastOpenedFolder: selected });
+    const kb = filesStore.findKnowledgeBaseByPath(selected);
+    if (kb) await switchKB(kb.id);
+    else showSaveAsKBHint = knowledgeBases.length > 0;
   }
 
   // Start watcher for restored folder
@@ -309,10 +286,8 @@
       return;
     }
     try {
-      const previews = await invoke<FilePreview[]>('read_file_previews', {
-        paths,
-        maxChars: 100,
-      });
+      const previews = await documentPreviews(folderPath, paths);
+      if (tree !== fileTree) return;
       // Sort by filename descending (date-prefixed names sort correctly)
       previews.sort((a, b) => b.name.localeCompare(a.name));
       filesStore.setFilePreviews(previews);
@@ -340,7 +315,7 @@
   }
 
   function getFileName(path: string): string {
-    return path.split('/').pop() || path;
+    return path.split(/[\\/]/).pop() || path;
   }
 
   function getDisplayName(name: string): string {
@@ -541,6 +516,7 @@
   function handleContextMenu(event: MouseEvent, type: 'file' | 'folder' | 'blank', path: string, name: string) {
     event.preventDefault();
     event.stopPropagation();
+    if (folderPath && isSessionFolder(folderPath)) return;
     contextMenu = {
       show: true,
       position: { top: event.clientY, left: event.clientX },
@@ -1052,6 +1028,7 @@
           </div>
         {/each}
         <div class="kb-dropdown-divider"></div>
+        <button class="kb-dropdown-item" onclick={openFolder}>{$t('sidebar.open_folder')}</button>
         <button class="kb-dropdown-item kb-manage" onclick={() => { showKBDropdown = false; onOpenKBManager?.(); }}>
           {$t('knowledge_base.manage')}
         </button>
@@ -1132,10 +1109,11 @@
   />
 
   <div class="sidebar-content" class:drop-root={dropTargetPath === folderPath && !!folderPath}>
-    {#if knowledgeBases.length === 0}
+    {#if knowledgeBases.length === 0 && !folderPath}
       <!-- No knowledge bases created yet — prompt user to add one -->
       <div class="sidebar-empty">
         <p>{$t('sidebar.create_kb')}</p>
+        <button class="open-btn" onclick={openFolder}>{$t('sidebar.open_folder')}</button>
         <button class="open-btn" onclick={() => onOpenKBManager?.()}>{$t('knowledge_base.add')}</button>
       </div>
     {:else if fileTree.length === 0}

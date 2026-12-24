@@ -206,13 +206,11 @@ Download the latest release from [GitHub Releases](https://github.com/zouwei/mor
 
 ### Where desktop documents can be opened and saved
 
-Moraya can access your home folder and the following additional locations, subject to operating system permissions:
+Use **File → Open** or **Save As** to select a Markdown or Typst document outside the default locations. For example, you can choose `C:\Development\Test\example.md` on Windows. This gives the editor access to that document for this session, including auto-save and external change detection. It does not grant access to neighboring images or Typst includes.
 
-- Windows: drives other than `C:`. On `C:`, use a folder under `%USERPROFILE%`, such as `%USERPROFILE%\Documents`, instead of `C:\Development`.
-- macOS: volumes mounted under `/Volumes/`.
-- Linux: mounts under `/media/` or `/mnt/`.
+To work with multiple documents, choose **Open Folder** from the sidebar dropdown. In a restricted location the sidebar lists Markdown and Typst documents, not a permanent knowledge base. Use **Save As** to create a new document there. Restarting Moraya clears these permissions; reopen the file or folder with the picker if a recent item is unavailable. On Windows and Linux a separate process needs its own selection.
 
-Choosing a path in the system picker does not grant additional access. If saving fails, choose another location or cancel to keep editing. An auto-save warning stays visible until you save successfully. Before closing, choose **Save** to retry; **Discard** abandons your changes.
+The default locations remain your home directory, non-C drives on Windows, `/Volumes/` on macOS and `/media/` or `/mnt/` on Linux. System permissions still apply. The editor’s temporary access does not extend AI file commands, plugins, indexing, or sync. If a save fails, cancel to keep editing or choose another location.
 
 ### Prerequisites
 

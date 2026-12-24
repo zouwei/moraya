@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
-import { open as openDialog, save as saveDialog } from '$lib/utils/native-dialog';
+import { open as openDialog } from '$lib/utils/native-dialog';
+import { pickDocument, readDocument, writeDocumentText, documentTree } from './document-access';
 import { reportOpenFailure } from './file-feedback';
 import { readFile } from '@tauri-apps/plugin-fs';
 import { editorStore } from '../stores/editor-store';
@@ -8,9 +9,6 @@ import { invalidateDocCache } from '../editor/doc-cache';
 import { computeImageDir, computeImageRelativePath } from './ai/image-path-utils';
 import { get } from 'svelte/store';
 import {
-  DOCUMENT_EXTENSIONS,
-  MARKDOWN_EXTENSIONS,
-  TYPST_EXTENSIONS,
   withFlavorExtension,
 } from '@moraya/core/typst';
 
@@ -32,29 +30,11 @@ const MIME_MAP: Record<string, string> = {
 // dialog filters below are the only desktop-specific part.
 export { isTypstFile, isDocumentFile, flavorForFile } from '@moraya/core/typst';
 
-/** Dialog filters want bare extensions (`md`), core stores them dotted (`.md`). */
-const bare = (exts: readonly string[]) => exts.map((e) => e.replace(/^\./, ''));
-
-// The combined entry is listed FIRST so both flavors are selectable the moment
-// the dialog opens — a per-flavor filter alone would grey out `.typ` files
-// until the user switched the dropdown.
-const MD_FILTERS = [
-  { name: 'Documents', extensions: bare(DOCUMENT_EXTENSIONS) },
-  { name: 'Markdown', extensions: bare(MARKDOWN_EXTENSIONS) },
-  { name: 'Typst', extensions: bare(TYPST_EXTENSIONS) },
-  { name: 'All Files', extensions: ['*'] },
-];
-
 export async function openFile(): Promise<string | null> {
-  const selected = await openDialog({
-    multiple: false,
-    filters: MD_FILTERS,
-    title: 'Open Markdown File',
-  });
-
+  const selected = await pickDocument('open');
   if (!selected || typeof selected !== 'string') return null;
 
-  const content = await invoke<string>('read_file', { path: selected });
+  const content = await readDocument(selected);
   editorStore.setCurrentFile(selected);
   editorStore.setContent(content);
   filesStore.addRecentFile(selected);
@@ -65,7 +45,7 @@ export async function saveFile(content: string): Promise<boolean> {
   const state = editorStore.getState();
 
   if (state.currentFilePath) {
-    await invoke('write_file', { path: state.currentFilePath, content });
+    await writeDocumentText(state.currentFilePath, content);
     invalidateDocCache(state.currentFilePath);
     editorStore.setDirty(false);
     // Auto-index on save (best-effort, non-blocking)
@@ -81,36 +61,14 @@ export async function saveFile(content: string): Promise<boolean> {
   return saveFileAs(content);
 }
 
-const TYPST_SAVE_FILTERS = [
-  { name: 'Typst', extensions: bare(TYPST_EXTENSIONS) },
-  { name: 'All Files', extensions: ['*'] },
-];
-
 export async function saveFileAs(
   content: string,
   suggestedPath?: string,
   kind: 'markdown' | 'typst' = 'markdown',
 ): Promise<boolean> {
-  const isTypst = kind === 'typst';
-
-  // `withFlavorExtension` also rewrites a content-derived suggestion that came
-  // with the other flavor's extension — saving a Typst document as `.md` would
-  // make it reopen as markdown.
-  const defaultPath = withFlavorExtension(
-    suggestedPath || 'untitled',
-    kind,
-  );
-
-  const selected = await saveDialog({
-    filters: isTypst ? TYPST_SAVE_FILTERS : MD_FILTERS,
-    title: isTypst ? 'Save Typst File' : 'Save Markdown File',
-    defaultPath,
-  });
-
-  if (!selected || typeof selected !== 'string') return false;
-
-  const path = withFlavorExtension(selected, kind);
-  await invoke('write_file', { path, content });
+  const path = await pickDocument(kind, withFlavorExtension(suggestedPath || 'untitled', kind));
+  if (!path) return false;
+  await writeDocumentText(path, content);
   invalidateDocCache(path);
   editorStore.setCurrentFile(path);
   editorStore.setDirty(false);
@@ -118,25 +76,20 @@ export async function saveFileAs(
   return true;
 }
 
-export async function openFolder(): Promise<void> {
-  const selected = await openDialog({
-    directory: true,
-    multiple: false,
-    title: 'Open Folder',
-  }).catch(reportOpenFailure);
-
-  if (selected && typeof selected === 'string') {
-    const tree = await invoke<FileEntry[]>('read_dir_recursive', {
-      path: selected,
-      depth: 3,
-    }).catch(reportOpenFailure);
-    if (!tree) return;
-    filesStore.setOpenFolder(selected, tree);
+export async function openFolder() {
+  try {
+    const path = await pickDocument('folder');
+    if (!path) return;
+    const tree = await documentTree(path, filesStore.getState().sidebarViewMode === 'tree');
+    filesStore.setOpenFolder(path, tree);
+    return path;
+  } catch (error) {
+    await reportOpenFailure(error);
   }
 }
 
 export async function loadFile(path: string): Promise<string> {
-  const content = await invoke<string>('read_file', { path });
+  const content = await readDocument(path);
   // NOTE: editorStore.setContent / setCurrentFile intentionally omitted.
   // Callers MUST update editorStore themselves AFTER their own serial/race
   // guards (typically via tabsStore.openFileTab → syncToEditor → batchRestore).

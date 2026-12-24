@@ -61,6 +61,8 @@
   import { captureAnchor, locateAnchor } from '$lib/editor/reading-anchor';
   import { lineOffsetAt } from '$lib/editor/line-metrics';
   import { preloadEnhancementPlugins } from '$lib/editor/setup';
+  import { acceptDocument, documentTimes, isSessionDocument, readDocument, transferDocument } from '$lib/services/document-access';
+  import { refreshFileTree as refreshDocumentTree } from '$lib/services/file-watcher';
   import { confirmDirtyTabs, reportOpenFailure, saveWithRecovery } from '$lib/services/file-feedback';
   import { SvelteMap } from 'svelte/reactivity';
   import { openFile, saveFile, saveFileAs, loadFile, getFileNameFromPath, readImageAsBlobUrl, migrateTempImages, isImageFile } from '$lib/services/file-service';
@@ -691,7 +693,7 @@ ${tr('welcome.tip')}
         // A close sequence may activate the next dirty tab before mtime arrives.
         const id = tabsStore.getState().activeTabId;
         tabsStore.updateActiveFile(newFilePath, getFileNameFromPath(newFilePath));
-        invoke<[string, number][]>('get_files_mtime', { paths: [newFilePath] }).then(([entry]) => {
+        documentTimes([newFilePath]).then(([entry]) => {
           if (entry && tabsStore.getState().tabs.some(tab => tab.id === id && tab.filePath === newFilePath)) {
             tabsStore.updateTabMtime(id, entry[1]);
           }
@@ -771,7 +773,7 @@ ${tr('welcome.tip')}
     const fp = editorStore.getState().currentFilePath;
     if (fp) {
       // Refresh the tab mtime so the external-change watcher doesn't flag the restore
-      invoke('get_files_mtime', { paths: [fp] }).then((result: unknown) => {
+      documentTimes([fp]).then((result: unknown) => {
         const mtimes = result as [string, number][];
         if (mtimes.length > 0) {
           tabsStore.updateActiveFile(fp, getFileNameFromPath(fp), mtimes[0][1]);
@@ -1021,7 +1023,7 @@ ${tr('welcome.tip')}
       // re-roots the preview too; an unsaved buffer passes null and compiles in
       // the private scratch dir, where there is nothing to resolve.
       setTypstProjectRoot(
-        state.currentFilePath ? dirOf(state.currentFilePath) : null,
+        state.currentFilePath && !isSessionDocument(state.currentFilePath) ? dirOf(state.currentFilePath) : null,
       );
 
       // v1.21.0: version-history entry is only meaningful for KB documents;
@@ -2059,7 +2061,7 @@ ${tr('welcome.tip')}
       let mtime: number | null = null;
       if (filePath) {
         try {
-          const result = await invoke('get_files_mtime', { paths: [filePath] }) as [string, number][];
+          const result = await documentTimes([filePath]);
           if (result.length > 0) mtime = result[0][1];
         } catch { /* ignore */ }
       }
@@ -2518,6 +2520,12 @@ ${tr('welcome.tip')}
     const freshState = tabsStore.getState();
     const freshTab = freshState.tabs[tabIndex];
     if (!freshTab) return undefined;
+    // Other platforms spawn a separate process: never replace the authorized
+    // document with a scratch copy or discard the original tab.
+    if (!isMacOS && freshTab.filePath && isSessionDocument(freshTab.filePath)) {
+      showToast($t('file_error.detach'), 'error');
+      return undefined;
+    }
 
     const tabData = {
       file_path: freshTab.filePath,
@@ -2539,7 +2547,7 @@ ${tr('welcome.tip')}
     const tabOffsetY = offsetY ?? (isMacOS ? 14 : 54);
     try {
       return await invoke<string>('detach_tab_to_window', {
-        tabData,
+        tabData: { ...tabData, document_token: await transferDocument(freshTab.filePath) },
         x: Math.max(0, screenX - tabOffsetX),
         y: Math.max(0, screenY - tabOffsetY),
       });
@@ -2556,6 +2564,7 @@ ${tr('welcome.tip')}
     const tab = state.tabs[tabIndex];
     if (!tab) return;
 
+    if (!detachedLabel && !reattachTarget) return;
     if (reattachTarget) {
       // Re-attach: transfer tab data to target window, close the detached window
       if (tab.id === state.activeTabId) {
@@ -2569,6 +2578,7 @@ ${tr('welcome.tip')}
       if (freshTab) {
         const tabData = {
           file_path: freshTab.filePath,
+          flavor: freshTab.flavor,
           file_name: freshTab.fileName,
           content: freshTab.content,
           is_dirty: freshTab.isDirty,
@@ -2577,11 +2587,11 @@ ${tr('welcome.tip')}
           last_mtime: freshTab.lastMtime,
         };
         try {
-          await emitTo(reattachTarget, 'tab-transfer', { tabData });
+          await emitTo(reattachTarget, 'tab-transfer', { tabData: { ...tabData, document_token: await transferDocument(freshTab.filePath) } });
           // Clear drop indicator AFTER transfer is processed (avoids race with tab-drag-end)
           emitTo(reattachTarget, 'tab-drag-end', {}).catch(() => {});
-        } catch { /* ignore */ }
-      }
+        } catch { showToast($t('file_error.detach'), 'error'); return; }
+      } else return;
       // Close the detached window
       if (detachedLabel) {
         try { await invoke('close_window_by_label', { label: detachedLabel }); } catch { /* ignore */ }
@@ -2629,7 +2639,7 @@ ${tr('welcome.tip')}
     };
 
     try {
-      await emitTo(targetLabel, 'tab-transfer', { tabData });
+      await emitTo(targetLabel, 'tab-transfer', { tabData: { ...tabData, document_token: await transferDocument(freshTab.filePath) } });
       // Clear drop indicator AFTER transfer is processed
       emitTo(targetLabel, 'tab-drag-end', {}).catch(() => {});
 
@@ -2656,7 +2666,7 @@ ${tr('welcome.tip')}
     const paths = fileTabs.map(t => t.filePath!);
     let mtimes: [string, number][];
     try {
-      mtimes = await invoke('get_files_mtime', { paths }) as [string, number][];
+      mtimes = await documentTimes(paths);
     } catch { return; }
     const mtimeMap = new Map(mtimes);
 
@@ -2667,7 +2677,7 @@ ${tr('welcome.tip')}
       if (!tab.isDirty) {
         // Clean tab: auto-reload silently
         try {
-          const newContent = await invoke('read_file', { path: tab.filePath }) as string;
+          const newContent = await readDocument(tab.filePath!);
           tabsStore.updateTabContent(tab.id, newContent, currentMtime);
           if (tab.id === state.activeTabId) {
             const previous = content;
@@ -2690,7 +2700,7 @@ ${tr('welcome.tip')}
           tabsStore.updateTabMtime(tab.id, currentMtime);
         } else {
           try {
-            const newContent = await invoke('read_file', { path: tab.filePath }) as string;
+            const newContent = await readDocument(tab.filePath!);
             tabsStore.updateTabContent(tab.id, newContent, currentMtime);
             if (tab.id === state.activeTabId) {
               const previous = content;
@@ -2727,7 +2737,7 @@ ${tr('welcome.tip')}
     // Fetch mtime for external change detection
     let mtime: number | null = null;
     try {
-      const result = await invoke('get_files_mtime', { paths: [path] }) as [string, number][];
+      const result = await documentTimes([path]);
       if (result.length > 0) mtime = result[0][1];
     } catch { /* ignore */ }
     if (mySerial !== fileSelectSerial) return; // Superseded while mtime IPC was in-flight
@@ -3604,7 +3614,7 @@ ${tr('welcome.tip')}
             fileContent: await loadFile(filePath),
             fileName: getFileNameFromPath(filePath),
           }))),
-          invoke('get_files_mtime', { paths }).catch(() => []) as Promise<[string, number][]>,
+          documentTimes(paths).catch(() => []) as Promise<[string, number][]>,
         ]);
 
         const mtimeByPath = new Map((mtimeResult as [string, number][]).map(([p, m]) => [p, m]));
@@ -4173,7 +4183,7 @@ ${tr('welcome.tip')}
         const fileName = getFileNameFromPath(filePath);
         let mtime: number | null = null;
         try {
-          const result = await invoke('get_files_mtime', { paths: [filePath] }) as [string, number][];
+          const result = await documentTimes([filePath]);
           if (result.length > 0) mtime = result[0][1];
         } catch { /* ignore */ }
         if (mySerial !== fileSelectSerial) return;
@@ -4194,6 +4204,7 @@ ${tr('welcome.tip')}
       // Check if this window was created by tab detach (pending tab data)
       invoke<{
         file_path: string | null;
+        document_token?: string | null;
         file_name: string;
         content: string;
         is_dirty: boolean;
@@ -4203,6 +4214,7 @@ ${tr('welcome.tip')}
         flavor?: 'markdown' | 'typst' | null;
       } | null>('get_pending_tab').then(async (tabData) => {
         if (!tabData) return;
+        acceptDocument(tabData.file_path, tabData.document_token);
         content = tabData.content;
         // Fall back to extension detection when the payload predates `flavor`.
         const flavor = tabData.flavor ?? (tabData.file_name && isTypstFile(tabData.file_name) ? 'typst' : 'markdown');
@@ -4228,6 +4240,7 @@ ${tr('welcome.tip')}
       const curWin = getCurrentWindow();
       curWin.listen<{ tabData: {
         file_path: string | null;
+        document_token?: string | null;
         file_name: string;
         content: string;
         is_dirty: boolean;
@@ -4237,6 +4250,7 @@ ${tr('welcome.tip')}
         flavor?: 'markdown' | 'typst' | null;
       } }>('tab-transfer', async (event) => {
         const td = event.payload.tabData;
+        acceptDocument(td.file_path, td.document_token);
         const insertIdx = externalDropIndex >= 0 ? externalDropIndex : tabs.length;
         externalDropIndex = -1;
         // Sync current visual editor content to editorStore before insertTabAt calls syncFromEditor
@@ -4309,11 +4323,7 @@ ${tr('welcome.tip')}
           const fsState = filesStore.getState();
           const folderPath = fsState.openFolderPath;
           if (folderPath) {
-            const allFiles = fsState.sidebarViewMode === 'tree';
-            const tree = await invoke<import('$lib/stores/files-store').FileEntry[]>(
-              'read_dir_recursive', { path: folderPath, depth: 3, allFiles }
-            );
-            filesStore.setFileTree(tree);
+            await refreshDocumentTree(folderPath);
           }
         }
         finally { isCheckingChanges = false; }

@@ -11,7 +11,7 @@ pub struct FileEntry {
 }
 
 /// Sanitize IO errors to avoid leaking file system paths or OS error details.
-fn sanitize_io_error(e: std::io::Error) -> String {
+pub(super) fn sanitize_io_error(e: std::io::Error) -> String {
     match e.kind() {
         std::io::ErrorKind::NotFound => "File not found".to_string(),
         std::io::ErrorKind::PermissionDenied => "Permission denied".to_string(),
@@ -25,14 +25,14 @@ fn sanitize_io_error(e: std::io::Error) -> String {
 const DOCUMENT_EXTENSIONS: &[&str] = &[".md", ".markdown", ".mdown", ".mkd", ".typ"];
 
 /// True when the file name is one of the editable document flavors.
-fn is_document_file(name: &str) -> bool {
+pub(super) fn is_document_file(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     DOCUMENT_EXTENSIONS.iter().any(|ext| lower.ends_with(ext))
 }
 
 /// Strip the `\\?\` extended-length path prefix that Windows' `canonicalize` adds.
 /// On non-Windows platforms this is a no-op.
-fn strip_unc_prefix(p: PathBuf) -> PathBuf {
+pub(super) fn strip_unc_prefix(p: PathBuf) -> PathBuf {
     #[cfg(target_os = "windows")]
     {
         let s = p.to_string_lossy();
@@ -345,11 +345,15 @@ pub fn read_file_previews(
     paths: Vec<String>,
     max_chars: Option<usize>,
 ) -> Result<Vec<FilePreview>, String> {
+    previews(paths, max_chars, validate_path)
+}
+
+pub(super) fn previews(paths: Vec<String>, max_chars: Option<usize>, check: impl Fn(&str) -> Result<PathBuf, String>) -> Result<Vec<FilePreview>, String> {
     let limit = max_chars.unwrap_or(100);
     let mut previews = Vec::with_capacity(paths.len());
 
     for p in paths {
-        let safe_path = match validate_path(&p) {
+        let safe_path = match check(&p) {
             Ok(sp) => sp,
             Err(_) => continue,
         };
@@ -458,14 +462,28 @@ const MAX_DIR_DEPTH: u32 = 10;
 #[tauri::command]
 pub async fn read_dir_recursive(path: String, depth: Option<u32>, all_files: Option<bool>) -> Result<Vec<FileEntry>, String> {
     let safe_path = validate_path(&path)?;
+    scan_tree(safe_path, depth, all_files.unwrap_or(false)).await
+}
+
+pub(super) async fn scan_tree(safe_path: PathBuf, depth: Option<u32>, show_all: bool) -> Result<Vec<FileEntry>, String> {
     let max_depth = depth.unwrap_or(3).min(MAX_DIR_DEPTH);
-    let show_all = all_files.unwrap_or(false);
     // Recursive directory walks (large KB trees) do blocking fs I/O; run off the
     // main thread so scanning a folder on launch never freezes the UI.
     let path_str = safe_path.to_str().unwrap_or("").to_string();
     tokio::task::spawn_blocking(move || read_dir_inner(&path_str, 0, max_depth, show_all))
         .await
         .map_err(|_| "Failed to read directory".to_string())?
+}
+
+pub(super) fn is_link(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // Includes junctions as well as symbolic links.
+        meta.file_attributes() & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    meta.is_symlink()
 }
 
 fn read_dir_inner(
@@ -492,8 +510,8 @@ fn read_dir_inner(
         // Skip symlinks to prevent following links outside allowed directories
         if file_path
             .symlink_metadata()
-            .map(|m| m.is_symlink())
-            .unwrap_or(false)
+            .map(|m| is_link(&m))
+            .unwrap_or(true)
         {
             continue;
         }
@@ -632,9 +650,13 @@ pub fn migrate_voice_profiles_dir(old_dir: String, new_dir: String) -> Result<()
 /// Returns a list of (path, mtime_secs) pairs. Skips files that don't exist or fail validation.
 #[tauri::command]
 pub fn get_files_mtime(paths: Vec<String>) -> Result<Vec<(String, f64)>, String> {
+    mtimes(paths, validate_path)
+}
+
+pub(super) fn mtimes(paths: Vec<String>, check: impl Fn(&str) -> Result<PathBuf, String>) -> Result<Vec<(String, f64)>, String> {
     let mut results = Vec::with_capacity(paths.len());
     for path_str in paths {
-        let safe_path = match validate_path(&path_str) {
+        let safe_path = match check(&path_str) {
             Ok(sp) => sp,
             Err(_) => continue,
         };

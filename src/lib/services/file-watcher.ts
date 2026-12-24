@@ -1,6 +1,6 @@
 import { watch, type UnwatchFn } from '@tauri-apps/plugin-fs';
-import { invoke } from '@tauri-apps/api/core';
-import { filesStore, type FileEntry } from '$lib/stores/files-store';
+import { documentTree } from './document-access';
+import { filesStore } from '$lib/stores/files-store';
 
 let unwatchFn: UnwatchFn | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -9,11 +9,8 @@ let currentWatchPath: string | null = null;
 export async function refreshFileTree(folderPath: string) {
   try {
     const allFiles = filesStore.getState().sidebarViewMode === 'tree';
-    const tree = await invoke<FileEntry[]>('read_dir_recursive', {
-      path: folderPath,
-      depth: 3,
-      allFiles,
-    });
+    const tree = await documentTree(folderPath, allFiles);
+    if (filesStore.getState().openFolderPath !== folderPath) return;
     filesStore.setFileTree(tree);
   } catch {
     // Folder may have been deleted — ignore

@@ -93,7 +93,7 @@ function createFilesStore() {
   return {
     subscribe,
     setOpenFolder(path: string, tree: FileEntry[]) {
-      update(state => ({ ...state, openFolderPath: path, fileTree: tree }));
+      update(state => ({ ...state, activeKnowledgeBaseId: null, openFolderPath: path, fileTree: tree, filePreviews: [] }));
     },
     setFileTree(tree: FileEntry[]) {
       update(state => ({ ...state, fileTree: tree }));

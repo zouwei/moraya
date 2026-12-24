@@ -150,6 +150,7 @@ const IMAGE_GEN_UPLOAD_MESSAGES: Record<SupportedLocale, Record<string, string>>
 
 const FILE_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
   'en': {
+    'file_error.detach': 'Reopen this file in the other window to grant access.',
     'file_error.open': 'Could not open file or folder',
     'file_error.save': 'Changes not saved',
     'file_error.retry': 'Choose another location',
@@ -160,6 +161,7 @@ const FILE_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     'file_error.other': 'Check the location and available disk space, then try again.',
   },
   'zh-CN': {
+    'file_error.detach': '请在另一个窗口中重新打开此文件以授权访问。',
     'file_error.open': '无法打开文件或文件夹',
     'file_error.save': '更改未保存',
     'file_error.retry': '重新选择位置',
@@ -170,6 +172,7 @@ const FILE_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     'file_error.other': '请检查文件位置和可用磁盘空间后重试。',
   },
   'zh-Hant': {
+    'file_error.detach': '請在另一個視窗中重新開啟此檔案以授權存取。',
     'file_error.open': '無法開啟檔案或資料夾',
     'file_error.save': '變更尚未儲存',
     'file_error.retry': '重新選擇位置',
@@ -180,6 +183,7 @@ const FILE_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     'file_error.other': '請檢查檔案位置和可用磁碟空間後重試。',
   },
   'es': {
+    'file_error.detach': 'Vuelve a abrir el archivo en la otra ventana para autorizar el acceso.',
     'file_error.open': 'No se pudo abrir el archivo o la carpeta',
     'file_error.save': 'No se guardaron los cambios',
     'file_error.retry': 'Elegir otra ubicación',
@@ -190,6 +194,7 @@ const FILE_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     'file_error.other': 'Comprueba la ubicación y el espacio disponible en el disco e inténtalo de nuevo.',
   },
   'fr': {
+    'file_error.detach': 'Rouvrez ce fichier dans l’autre fenêtre pour autoriser l’accès.',
     'file_error.open': 'Impossible d’ouvrir le fichier ou le dossier',
     'file_error.save': 'Modifications non enregistrées',
     'file_error.retry': 'Choisir un autre emplacement',
@@ -200,6 +205,7 @@ const FILE_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     'file_error.other': 'Vérifiez l’emplacement et l’espace disque disponible, puis réessayez.',
   },
   'de': {
+    'file_error.detach': 'Öffnen Sie die Datei im anderen Fenster erneut, um Zugriff zu gewähren.',
     'file_error.open': 'Datei oder Ordner konnte nicht geöffnet werden',
     'file_error.save': 'Änderungen nicht gespeichert',
     'file_error.retry': 'Anderen Speicherort wählen',
@@ -210,6 +216,7 @@ const FILE_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     'file_error.other': 'Prüfen Sie den Speicherort und den freien Speicherplatz und versuchen Sie es erneut.',
   },
   'pt': {
+    'file_error.detach': 'Reabra este arquivo na outra janela para permitir o acesso.',
     'file_error.open': 'Não foi possível abrir o arquivo ou a pasta',
     'file_error.save': 'Alterações não salvas',
     'file_error.retry': 'Escolher outro local',
@@ -220,6 +227,7 @@ const FILE_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     'file_error.other': 'Verifique o local e o espaço disponível em disco e tente novamente.',
   },
   'ja': {
+    'file_error.detach': 'アクセスを許可するには別のウィンドウでこのファイルを開き直してください。',
     'file_error.open': 'ファイルまたはフォルダーを開けません',
     'file_error.save': '変更は保存されていません',
     'file_error.retry': '別の場所を選択',
@@ -230,6 +238,7 @@ const FILE_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     'file_error.other': '場所とディスクの空き容量を確認し、もう一度お試しください。',
   },
   'ko': {
+    'file_error.detach': '접근을 허용하려면 다른 창에서 이 파일을 다시 여세요.',
     'file_error.open': '파일 또는 폴더를 열 수 없습니다',
     'file_error.save': '변경 사항이 저장되지 않았습니다',
     'file_error.retry': '다른 위치 선택',
@@ -240,6 +249,7 @@ const FILE_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     'file_error.other': '위치와 디스크 여유 공간을 확인한 후 다시 시도하세요.',
   },
   'ru': {
+    'file_error.detach': 'Чтобы разрешить доступ, откройте файл заново в другом окне.',
     'file_error.open': 'Не удалось открыть файл или папку',
     'file_error.save': 'Изменения не сохранены',
     'file_error.retry': 'Выбрать другое место',
@@ -250,6 +260,7 @@ const FILE_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     'file_error.other': 'Проверьте расположение и свободное место на диске и повторите попытку.',
   },
   'ar': {
+    'file_error.detach': 'أعد فتح الملف في النافذة الأخرى للسماح بالوصول.',
     'file_error.open': 'تعذر فتح الملف أو المجلد',
     'file_error.save': 'لم يتم حفظ التغييرات',
     'file_error.retry': 'اختيار موقع آخر',
@@ -260,6 +271,7 @@ const FILE_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     'file_error.other': 'تحقق من الموقع والمساحة المتاحة على القرص ثم أعد المحاولة.',
   },
   'hi': {
+    'file_error.detach': 'पहुँच देने के लिए दूसरी विंडो में फ़ाइल फिर से खोलें।',
     'file_error.open': 'फ़ाइल या फ़ोल्डर नहीं खुल सका',
     'file_error.save': 'बदलाव सहेजे नहीं गए',
     'file_error.retry': 'दूसरा स्थान चुनें',

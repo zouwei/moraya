@@ -21,6 +21,8 @@ pub struct PendingFiles(pub Mutex<HashMap<String, String>>);
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct TabTransferData {
     pub file_path: Option<String>,
+    #[serde(default)]
+    pub document_token: Option<String>,
     pub file_name: String,
     pub content: String,
     pub is_dirty: bool,
@@ -987,6 +989,7 @@ pub fn run() {
         .manage(commands::speech_proxy::RtDialogueState::new())
         .manage(commands::plugin_manager::PluginProcessManager::new())
         .manage(commands::pdf_export::PdfExportState::new())
+        .manage(commands::document_access::Session::default())
         .manage(OpenedFiles(Mutex::new(initial_files)))
         .manage(PendingFiles(Mutex::new(HashMap::new())))
         .manage(PendingTabData(Mutex::new(HashMap::new())))
@@ -995,6 +998,13 @@ pub fn run() {
         .manage(RecentOpens(Mutex::new(HashMap::new())))
         .manage(DockDocumentTracker(Mutex::new(HashMap::new())))
         .invoke_handler(tauri::generate_handler![
+            commands::document_access::pick_document,
+            commands::document_access::document_read,
+            commands::document_access::document_write,
+            commands::document_access::document_transfer,
+            commands::document_access::document_tree,
+            commands::document_access::document_previews,
+            commands::document_access::document_mtimes,
             commands::file::read_file,
             commands::claude_transcripts::list_claude_transcripts,
             commands::claude_transcripts::read_claude_transcript,

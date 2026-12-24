@@ -88,3 +88,8 @@ export function save(...args: Parameters<typeof tauriSave>): ReturnType<typeof t
 export function currentDialog(): string | null {
   return openTitle;
 }
+
+// Rust owns the picker and authorization; share the same modal queue.
+export function queueDocumentPicker<T>(run: () => Promise<T>): Promise<T> {
+  return enqueue('document', run);
+}
