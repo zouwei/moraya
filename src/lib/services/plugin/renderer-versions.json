@@ -2,11 +2,11 @@
   "wavedrom": "3.11.1",
   "nomnoml": "1.7.0",
   "echarts": "6.1.0",
-  "vega-embed": "8.0.0",
+  "vega-embed": "8.0.1",
   "abcjs": "6.7.3",
   "jsmind": "0.9.1",
   "@pintora/standalone": "0.8.2",
-  "chart.js": "4.6.3",
+  "chart.js": "4.6.4",
   "cytoscape": "3.35.1",
   "@viz-js/viz": "3.32.0",
   "@morcad/moraya": "0.2.8"
